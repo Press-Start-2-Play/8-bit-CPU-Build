@@ -1,17 +1,20 @@
 """The window: shows the CPU's 16x16 screen and number display, and sends it keys.
 
-  python3 screen.py programs/steer.asm
+  python3 screen.py                       plays Snake
+  python3 screen.py programs/steer.asm    runs another program
 
 The window is ordinary Python, like a monitor and keyboard plugged into the CPU.
 It looks at the stored screen bytes directly, as a real display does through a
 second set of wires, so drawing takes no instructions.
 
 A screen row is two bytes, from the top row down. Bit 0 of each byte is its
-leftmost pixel, and 1 is lit.
+leftmost pixel, and 1 is on. Like an old handheld's screen, pixels that are on
+are dark and the background is green.
 
 It uses tkinter, which comes with most copies of Python.
 """
 
+import os
 import sys
 import time
 
@@ -22,11 +25,14 @@ from devices import DOWN, LEFT, NUM, OTHER_KEY, RIGHT, SCREEN, UP, RealTime
 
 SIZE = 16                    # pixels across and down
 SCALE = 26                   # how big one of them is in the window
+BORDER = 4                   # the frame round the screen, in window pixels
 BATCH = 0.015                # seconds the CPU runs between two looks at the keyboard
 
 KEYS = {"Up": UP, "Right": RIGHT, "Down": DOWN, "Left": LEFT}
 
-BACKGROUND, DARK, LIT, TEXT = "#0b0f0c", "#141c16", "#5df28a", "#9db5a4"
+BACKGROUND, OFF, ON = "#8fc31f", "#98cc2b", "#10200c"
+
+SNAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "programs", "snake.asm")
 
 
 def pixels(cpu):
@@ -47,22 +53,24 @@ class Window:
         root.resizable(False, False)
 
         self.canvas = tk.Canvas(root, width=SIZE * SCALE, height=SIZE * SCALE,
-                                bg=BACKGROUND, highlightthickness=0)
+                                bg=BACKGROUND, highlightthickness=BORDER,
+                                highlightbackground=ON, highlightcolor=ON)
         self.canvas.pack(side="left")
         self.shown = [0] * SIZE ** 2
         self.squares = []
         for n in range(SIZE ** 2):
             y, x = divmod(n, SIZE)
             self.squares.append(self.canvas.create_rectangle(
-                x * SCALE + 1, y * SCALE + 1, (x + 1) * SCALE - 1, (y + 1) * SCALE - 1,
-                fill=DARK, width=0))
+                x * SCALE + BORDER + 1, y * SCALE + BORDER + 1,
+                (x + 1) * SCALE + BORDER - 1, (y + 1) * SCALE + BORDER - 1,
+                fill=OFF, width=0))
 
         side = tk.Frame(root, bg=BACKGROUND, padx=16)
         side.pack(side="left", fill="y")
-        self.number = tk.Label(side, text="0", width=3, bg=BACKGROUND, fg=LIT,
+        self.number = tk.Label(side, text="0", width=3, bg=BACKGROUND, fg=ON,
                                font=("Courier", 40, "bold"))
         self.number.pack()
-        self.status = tk.Label(side, text="Running", bg=BACKGROUND, fg=TEXT,
+        self.status = tk.Label(side, text="Running", bg=BACKGROUND, fg=ON,
                                font=("Helvetica", 13))
         self.status.pack(side="bottom")
 
@@ -90,15 +98,16 @@ class Window:
         now = pixels(self.cpu)
         for square, old, new in zip(self.squares, self.shown, now):
             if old != new:
-                self.canvas.itemconfig(square, fill=LIT if new else DARK)
+                self.canvas.itemconfig(square, fill=ON if new else OFF)
         self.shown = now
         self.number.config(text=str(number(self.cpu)))
 
 
 def main():
-    if len(sys.argv) != 2:
+    if len(sys.argv) > 2:
         sys.exit("Usage: python3 screen.py programs/steer.asm")
-    program = [word for word, _ in read_program(sys.argv[1])]
+    path = sys.argv[1] if len(sys.argv) == 2 else SNAKE
+    program = [word for word, _ in read_program(path)]
     try:
         import tkinter as tk
     except ImportError:
