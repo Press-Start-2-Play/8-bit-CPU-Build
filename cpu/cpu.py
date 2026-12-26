@@ -2,16 +2,19 @@
 
   program memory -> instruction -> control unit -> steers everything below
   register file  -> ALU -> register file, flags
-  register file <-> RAM
+  register file <-> RAM, keys, random numbers, timer
   program counter, return stack -> address of the next instruction
 
 One instruction takes one clock cycle:
   clk = 0   fetch, decode and execute: the wires settle to their new values
-  clk = 1   the rising edge: registers, flags, RAM, program counter and return
-            stack all store their results at once
+  clk = 1   the rising edge: registers, flags, RAM, devices, program counter
+            and return stack all store their results at once
 
 Run this file to watch the CPU count to 10, or give it a program to run:
   python3 cpu.py programs/fibonacci.asm
+
+That prints what a program sends to the number display. For programs that use
+the screen or the keys, run screen.py instead.
 """
 
 import sys
@@ -21,14 +24,17 @@ from alu import ALU, mux2_bus, from_bits
 from registers import RegisterFile, FlagsRegister, ProgramCounter, ReturnStack
 from memory import RAM, ProgramMemory
 from control import control_unit
+from devices import NUM, Devices, RealTime
 
 
 class CPU:
-    """program is a list of 16-bit numbers. Everything else starts at 0."""
+    """program is a list of 16-bit numbers. Everything else starts at 0, except
+    the random numbers, which start at seed (see RandomSource)."""
 
-    def __init__(self, program=()):
+    def __init__(self, program=(), seed=None):
         self.rom = ProgramMemory(program)
         self.ram = RAM()
+        self.devices = Devices(seed)
         self.registers = RegisterFile()
         self.flags = FlagsRegister()
         self.pc = ProgramCounter()
@@ -55,7 +61,8 @@ class CPU:
         alu_result, alu_flags = ALU(a, mux2_bus(control.use_ra_rb, number, b), op)
         address = mux2_bus(control.pointer, number, b)
         value = mux2_bus(control.use_number, alu_result, number)
-        value = mux2_bus(control.use_ram, value, self.ram.read(address))
+        loaded = self.devices.read(address, self.ram.read(address))
+        value = mux2_bus(control.use_ram, value, loaded)
 
         self.control = control
         self.rd, self.value, self.alu_flags = rd, value, alu_flags
@@ -76,6 +83,7 @@ class CPU:
         self.registers.update(self.rd, self.value, c.reg_write, clk)
         self.flags.update(self.alu_flags, c.flags_load, clk)
         self.ram.update(self.address, self.store_value, c.ram_write, clk)
+        self.devices.update(self.address, self.store_value, c.ram_write, clk)
         self.stack.update(self.next_address, c.push, c.pop, clk)
         self.pc.update(self.jump_to, c.jump, c.run, clk)
 
@@ -110,8 +118,6 @@ class CPU:
         return done
 
 
-NUM = 0xDF                          # the number display's address
-
 COUNT_TO_10 = [
     0b11_0000_00_00000000,          # 0  LDI R0, 0
     0b10_0000_00_00000001,          # 1  ADD R0, 1
@@ -123,7 +129,11 @@ COUNT_TO_10 = [
 
 
 if __name__ == "__main__":
+    real_time = RealTime()
+
     def show(cpu):
+        if real_time.due():
+            cpu.devices.pulse_timer()
         if cpu.control.ram_write and from_bits(cpu.address) == NUM:
             print(from_bits(cpu.store_value))
 

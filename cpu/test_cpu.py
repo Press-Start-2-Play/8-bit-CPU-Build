@@ -9,8 +9,9 @@ from itertools import product
 from alu import Flags, to_bits, from_bits
 from control import Control, control_unit
 from cpu import CPU, COUNT_TO_10, NUM
+from devices import KEY, RND, TICK
 from test_memory import contents
-from test_registers import ISA_CHECK, cycle
+from test_registers import ISA_CHECK
 
 HLT, NOP = 0, 0b11_1111_0000000000
 FLOW, ALU_REGISTERS, ALU_NUMBER, DATA = range(4)
@@ -44,8 +45,13 @@ def expected_control(kind, op, keep, flags):
 
 
 def state(cpu):
+    """Everything stored, except the random number, which never stands still."""
+    ram = contents(cpu.ram)
+    ram[KEY] = from_bits(cpu.devices.key.q)            # what a program would load
+    ram[RND] = 0
+    ram[TICK] = from_bits(cpu.devices.timer.q)
     return ([from_bits(r.q) for r in cpu.registers.registers], tuple(cpu.flags.flags),
-            from_bits(cpu.pc.q), contents(cpu.ram),
+            from_bits(cpu.pc.q), ram,
             [from_bits(s.q) for s in cpu.stack.slots], from_bits(cpu.stack.pointer.q))
 
 
@@ -130,15 +136,20 @@ class TestAgainstInstructionSetModel(unittest.TestCase):
         import isa_model
         cls.isa = isa_model
 
-    def assertSame(self, cpu, model, skip=()):
+    def power_on(self, program, seed=0x5A):
+        """The model steps its random source before each instruction and the CPU
+        after it, so the CPU starts one step ahead."""
+        first = self.isa.Model([0b11_1111_0000000000], seed)
+        first.step()
+        return CPU(program, first.lfsr), self.isa.Model(program, seed)
+
+    def assertSame(self, cpu, model):
         registers, flags, pc, ram, slots, pointer = state(cpu)
         self.assertEqual(registers, model.r)
         self.assertEqual(flags, (model.z, model.c, model.n, model.v))
         self.assertEqual(pc, model.pc)
         self.assertEqual([slots[(pointer - 1 - i) % 4] for i in range(len(model.stack))],
                          model.stack[::-1])
-        for address in skip:
-            ram[address] = model.ram[address]
         self.assertEqual(ram, model.ram)
         self.assertEqual(cpu.halted, model.halted)
 
@@ -149,16 +160,13 @@ class TestAgainstInstructionSetModel(unittest.TestCase):
                 [(kind, op) for kind in (ALU_REGISTERS, ALU_NUMBER) for op in range(16)] + \
                 [(DATA, op) for op in (0, 1, 2, 4, 5, 6, 7, 15)]
         rom = [NOP] * 1024
-        cpu, model = CPU(rom), self.isa.Model(rom)
-        read_only = (self.isa.RND, self.isa.TICK)      # devices, not built yet
+        cpu, model = self.power_on(rom)
         for _ in range(3000):
             while True:
                 kind, op = rng.choice(codes)
                 word = kind << 14 | op << 10 | rng.randrange(1024)
-                pointed = model.r[word >> 4 & 3] if op & 1 else word & 255
                 if (kind, op) == (FLOW, 2) and len(model.stack) == 4 or \
-                   (kind, op) == (FLOW, 3) and not model.stack or \
-                   kind == DATA and 4 <= op <= 7 and pointed in read_only:
+                   (kind, op) == (FLOW, 3) and not model.stack:
                     continue                           # the model rejects these
                 break
             model.rom[model.pc] = word                 # put it where the PC points
@@ -171,31 +179,27 @@ class TestAgainstInstructionSetModel(unittest.TestCase):
         self.assertGreater(min(seen.values()), 10)
 
     def test_trial_snake(self):
-        """The trial Snake, with the test playing the keyboard, timer and
-        random source by writing their bytes between instructions."""
+        """The trial Snake, with the test pressing the keys and pulsing the
+        timer."""
         with open(os.path.join(ISA_CHECK, "snake_trial.asm")) as f:
             program = self.isa.assemble(f.read())
-        KEY, RND, TICK = self.isa.KEY, self.isa.RND, self.isa.TICK
         rng, games = random.Random(9), 1
-        cpu, model = CPU(program), self.isa.Model(program)
-
-        def device(address, value):
-            cycle(cpu.ram, to_bits(address), to_bits(value), 1)
-
+        cpu, model = self.power_on(program)
         for i in range(2500):
             if model.halted:                           # game over: power on again
-                cpu = CPU(program)
-                model = self.isa.Model(program, rng.randrange(1, 256))
+                cpu, model = self.power_on(program, rng.randrange(1, 256))
                 games += 1
+            key = pulse = 0
             if i % 80 == 0:                            # next move, sometimes turning
-                model.ram[TICK] = (model.ram[TICK] + 1) % 256
-                model.ram[KEY] = rng.choice([0, 0, 4, 5, 6, 7])
-                device(TICK, model.ram[TICK])
-                device(KEY, model.ram[KEY])
-            model.step()                               # also steps the random source
-            device(RND, model.lfsr)
+                pulse, key = 1, rng.choice([0, 0, 4, 5, 6, 7])
+                cpu.devices.pulse_timer()
+                if key:
+                    cpu.devices.press_key(key)
+            model.step()
             cpu.run(max_instructions=1)
-            self.assertSame(cpu, model, skip=[RND])
+            model.ram[TICK] = (model.ram[TICK] + pulse) % 256
+            model.ram[KEY] = key or model.ram[KEY]
+            self.assertSame(cpu, model)
         self.assertGreater(games, 1)                   # at least one game ran to HLT
 
 

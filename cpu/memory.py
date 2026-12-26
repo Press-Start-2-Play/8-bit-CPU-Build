@@ -82,8 +82,8 @@ class RAM:
     Reading and writing the same byte in one cycle gives the old value until
     the rising edge.
 
-    The input and screen addresses (0xDC to 0xFF) are ordinary bytes here.
-    Their devices come in a later step.
+    The number display and screen (0xDF to 0xFF) are ordinary bytes here. At
+    0xDC to 0xDE a load gets a device instead of the byte (see devices.py).
     """
 
     def __init__(self):
