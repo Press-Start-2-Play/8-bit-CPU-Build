@@ -10,6 +10,8 @@ It needs Python 3 and nothing else.
 
     cd cpu
     python3 cpu.py            # the CPU counts from 1 to 10 and halts
+    python3 cpu.py programs/fibonacci.asm         # runs a program written as text
+    python3 assembler.py programs/fibonacci.asm   # shows the bits it turns into
     python3 -m unittest       # all tests, about a minute
 
 ## What is here
@@ -22,10 +24,12 @@ It needs Python 3 and nothing else.
 | `cpu/memory.py` | 256 bytes of RAM, 1,024 instructions of program memory |
 | `cpu/control.py` | Control unit |
 | `cpu/cpu.py` | The whole CPU, wired together |
+| `cpu/assembler.py` | Assembler: turns program text into 16-bit instructions. How to write a program is explained at the top |
+| `cpu/programs/` | Programs to run: Fibonacci and counting to 10 |
 | `cpu/test_*.py` | Tests |
 | `cpu/isa-check/` | Plain-Python model of the instruction set and a trial Snake, used by the tests |
 | `docs/` | The first architecture brief (14 December 2026), written before the ALU and later parts |
 
 ## Still to build
 
-Assembler, screen, keys, timer, random numbers, and Snake itself.
+Screen, keys, timer, random numbers, and Snake itself.

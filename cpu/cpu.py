@@ -10,8 +10,11 @@ One instruction takes one clock cycle:
   clk = 1   the rising edge: registers, flags, RAM, program counter and return
             stack all store their results at once
 
-Run this file to watch the CPU count to 10.
+Run this file to watch the CPU count to 10, or give it a program to run:
+  python3 cpu.py programs/fibonacci.asm
 """
+
+import sys
 
 from logic import Clock
 from alu import ALU, mux2_bus, from_bits
@@ -124,6 +127,14 @@ if __name__ == "__main__":
         if cpu.control.ram_write and from_bits(cpu.address) == NUM:
             print(from_bits(cpu.store_value))
 
-    cpu = CPU(COUNT_TO_10)
-    count = cpu.run(each=show)
-    print(f"Halted at address {from_bits(cpu.pc.q)} after {count} instructions")
+    program = COUNT_TO_10
+    if len(sys.argv) > 1:
+        from assembler import read_program
+        program = [number for number, _ in read_program(sys.argv[1])]
+
+    cpu = CPU(program)
+    try:
+        count = cpu.run(each=show)
+        print(f"Halted at address {from_bits(cpu.pc.q)} after {count} instructions")
+    except KeyboardInterrupt:
+        print(f"Stopped at address {from_bits(cpu.pc.q)}")
