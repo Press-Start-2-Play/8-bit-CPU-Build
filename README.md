@@ -16,8 +16,8 @@ CPU's own assembly language and is 198 instructions long.
 
 You need Python 3.10 or newer. There is nothing to install with pip.
 
-    git clone https://github.com/Press-Start-2-Play/8-bit-cpu-build.git
-    cd 8-bit-cpu-build/cpu
+    git clone https://github.com/Press-Start-2-Play/8-bit-CPU-Build.git
+    cd 8-bit-CPU-Build/cpu
     python3 screen.py
 
 Any key starts the game and the arrow keys steer. The window uses tkinter, which
