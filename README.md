@@ -131,3 +131,7 @@ To add or change an instruction, start with `control.py`, then update
 [The architecture brief](docs/architecture-brief-2026-12-14.pdf) from 14 December
 2026 explains the choice of transistor and how the latches settle. It was written
 before the ALU, so its list of what is built is out of date.
+
+## License
+
+[MIT](LICENSE)
